@@ -14,6 +14,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  vps-image:
+    name: Linux / VPS image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the image and exercise the installed server as its unprivileged user
+        run: |
+          docker build --tag agy-family-budget:ci .
+          docker run --detach --name family-test agy-family-budget:ci
+          docker exec family-test node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import assert from "node:assert/strict";
+            const email = "owner@example.test";
+            const password = execFileSync(process.execPath, ["apps/worker/dist/vps.mjs","--login",email], {encoding:"utf8"}).trim();
+            const origin = "http://127.0.0.1:8787";
+            const page = await fetch(origin);
+            assert.equal(page.status, 200);
+            assert.match(await page.text(), /id="app"/);
+            const headers = {Authorization: "Basic "+Buffer.from(email+":"+password).toString("base64")};
+            const dashboard = await fetch(origin+"/api/v1/dashboard/budgets", {headers});
+            assert.equal(dashboard.status, 200);
+            assert.equal((await dashboard.json()).members[0].role, "admin");
+          '
+
   windows:
     name: Windows / Rust + Web
     runs-on: windows-latest
