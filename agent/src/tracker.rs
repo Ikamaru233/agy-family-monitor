@@ -11,6 +11,9 @@ use std::{
 };
 #[derive(Default, Clone, serde::Serialize)]
 pub struct Health {
+    // Announce the local hook file separately from collector activity and server reachability.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hook_state: Option<&'static str>,
     pub last_scan_at_ms: i64,
     pub sessions: usize,
     pub read_errors: usize,

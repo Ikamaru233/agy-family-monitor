@@ -40,10 +40,24 @@ impl Pseudonymizer {
         })
     }
 
-    pub fn sanitize(&self, event: &UsageEvent) -> UploadEvent {
+    // Both local collection and invocation hooks must derive the same opaque session identity.
+    pub fn session_key(&self, session_id: &str) -> String {
         let mut session = self.mac.clone();
         session.update(b"agy-session-v1\0");
-        session.update(event.session_id.as_bytes());
+        session.update(session_id.as_bytes());
+        hex::encode(session.finalize().into_bytes())
+    }
+
+    pub fn invocation_key(&self, session_id: &str, index: u64, first_step: u64) -> String {
+        let mut mac = self.mac.clone();
+        mac.update(b"agy-budget-v1\0");
+        mac.update(session_id.as_bytes());
+        mac.update(&index.to_be_bytes());
+        mac.update(&first_step.to_be_bytes());
+        hex::encode(mac.finalize().into_bytes())
+    }
+
+    pub fn sanitize(&self, event: &UsageEvent) -> UploadEvent {
         let mut id = self.mac.clone();
         id.update(b"agy-event-v1\0");
         id.update(&(event.session_id.len() as u64).to_be_bytes());
@@ -51,7 +65,7 @@ impl Pseudonymizer {
         id.update(&event.step_index.to_be_bytes());
         UploadEvent {
             event_id: hex::encode(id.finalize().into_bytes()),
-            session_key: hex::encode(session.finalize().into_bytes()),
+            session_key: self.session_key(&event.session_id),
             step_index: event.step_index,
             model_display: event.model_display.clone(),
             model_id: event.model_id.clone(),

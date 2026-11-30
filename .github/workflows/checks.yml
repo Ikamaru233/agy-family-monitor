@@ -1,7 +1,8 @@
 name: Checks
 on:
   push:
-    branches: [main]
+    # Also validate the fork development branch and attach its native client to the run.
+    branches: [main, feature/configurable-family-budgets]
   pull_request:
   workflow_dispatch:
 
@@ -42,3 +43,19 @@ jobs:
         run: ./scripts/check.ps1
       - name: Build Windows release
         run: ./scripts/build-agent.ps1
+      - name: Check standalone SQLite service
+        run: npm run test:vps
+      - name: Package offline budget preview
+        run: node scripts/build-budget-demo.mjs
+      - name: Attach Windows client
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-budget-windows-x64
+          path: |
+            artifacts/AgyFamilyMonitor.exe
+            artifacts/family-budget-demo.html
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+            licenses/CC-Switch-MIT.txt
+            docs/FAMILY-BUDGET.md
+          if-no-files-found: error

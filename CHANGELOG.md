@@ -1,5 +1,11 @@
 # Changelog / 更新记录
 
+## 0.5.0 — 家庭预算开发版
+
+- 可按模型和周期为 1–6 位成员均分、按权重分配或指定百分比。支持公共预留、超额提醒、调用前拦截及规则生效记录。
+- Windows 客户端接入 Antigravity 调用钩子。家庭面板显示设备心跳、钩子配置和最近一次实际检查。
+- 支持 Node.js 24 与 SQLite 自托管，部署及计量说明见 [家庭额度指南](docs/FAMILY-BUDGET.md)。
+
 ## 0.4.0 — 2026-11-07
 
 - Complete member management lifecycle: update member email and display name, soft-deactivate/reactivate members (freeing the 6-active-member cap while revoking active devices, expiring unused enrollment codes and pending collection requests, and retaining historical usage).

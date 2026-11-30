@@ -60,6 +60,7 @@ impl Ack {
 #[derive(Deserialize)]
 pub struct Heartbeat {
     pub success: bool,
+    pub heartbeat_seconds: Option<u64>,
     pub collection: Option<Policy>,
     pub collection_request: Option<Request>,
 }
@@ -148,6 +149,7 @@ mod tests {
     use super::*;
     fn response(enabled: bool, seconds: u64, request: Option<Request>) -> Heartbeat {
         Heartbeat {
+            heartbeat_seconds: None,
             success: true,
             collection: Some(Policy {
                 enabled,

@@ -87,6 +87,24 @@ impl Api {
     fn url(&self, path: &str) -> Result<Url, ApiError> {
         self.base.join(path).map_err(|_| ApiError::Rejected)
     }
+    // Pre-invocation decisions must return well within Antigravity's handler timeout.
+    pub async fn budget(
+        &self,
+        credentials: &Credentials,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ApiError> {
+        let response = self
+            .client
+            .post(self.url(path)?)
+            .timeout(Duration::from_secs(5))
+            .bearer_auth(&credentials.device_token)
+            .json(body)
+            .send()
+            .await
+            .map_err(|_| ApiError::Network)?;
+        Self::decode(response).await
+    }
     async fn decode<T: DeserializeOwned>(mut response: Response) -> Result<T, ApiError> {
         if matches!(response.status().as_u16(), 401 | 403) {
             return Err(ApiError::AuthRejected);

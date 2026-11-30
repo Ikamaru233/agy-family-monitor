@@ -12,30 +12,28 @@ Local Windows collection · Shared dashboard · Quota calibration · Email alert
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-6e8a60?style=flat-square)](LICENSE)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-52734d?style=flat-square)](docs/INSTALLATION.md)
-[![Version](https://img.shields.io/badge/version-0.4.0-8a9c70?style=flat-square)](CHANGELOG.md)
-[![Checks](https://github.com/yatools/agy-family-monitor/actions/workflows/checks.yml/badge.svg?branch=main&event=push)](https://github.com/yatools/agy-family-monitor/actions/workflows/checks.yml)
+[![Version](https://img.shields.io/badge/version-0.5.0-8a9c70?style=flat-square)](CHANGELOG.md)
+[![Checks](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml/badge.svg?branch=feature%2Fconfigurable-family-budgets&event=push)](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml)
 
-[Download](https://github.com/yatools/agy-family-monitor/releases/latest/download/AgyFamilyMonitor.exe) · [Quick start](#quick-start) · [Self-host](docs/DEPLOYMENT.md) · [Monitoring](docs/MONITORING.md) · [Contribute](CONTRIBUTING.md)
+[Family budgets and VPS setup](docs/FAMILY-BUDGET.md) · [Windows build artifacts](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml?query=branch%3Afeature%2Fconfigurable-family-budgets) · [Monitoring](docs/MONITORING.md) · [Upstream project](https://github.com/yatools/agy-family-monitor)
 
 </div>
 
 ---
 
 Antigravity logs live on separate computers. A family still needs a shared picture of usage.
-Agy Family Monitor reads local usage metadata, adds up six members' tokens and API-equivalent costs,
-and reconciles them against **one shared quota pool**. Conversations, prompts, Google credentials
-and original session IDs stay on each device.
+Agy Family Monitor aggregates usage metadata for up to six participants. Owners allocate budgets by share, compare estimates with device quota snapshots and choose a warning or a pre-invocation block. Conversations, prompts, Google credentials and original session IDs stay on each device.
 
 ![Family overview with synthetic demo data only](docs/assets/dashboard.png)
 
-<p align="center"><sub>Six dashboard pages · Synthetic demo data only · Desktop and mobile layouts</sub></p>
+<p align="center"><sub>Family overview with synthetic data</sub></p>
 
 ## Features
 
 |     | Feature                  | Behavior                                                                                                 |
 | --- | ------------------------ | -------------------------------------------------------------------------------------------------------- |
 | 🧮  | Four token counters      | Input, output, cache read and cache write; reasoning is never counted twice                              |
-| 👥  | A six-person family      | One administrator and five members, independent collectors and shared usage/presence views               |
+| 👥  | Configurable membership  | Allocate across one to six participants equally, by weight or by a specified percentage                   |
 | 📊  | One pool, four limits    | Gemini and Claude/third-party 5-hour and weekly buckets; repeated official readings are never multiplied |
 | 🔔  | Sustained anomaly alerts | Online clients with no new family usage, quota/log discrepancies, upload grace periods and email retries |
 | 🏷️  | Traceable pricing        | Argon, Opus 5.5, Sonnet 5.5, Flash 3.8 and more, with sources, versions and effective dates              |
@@ -54,7 +52,7 @@ revoke devices, replay offline queues and update corrected steps. Unknown prices
 
 ![Shared quota monitoring with synthetic demo data](docs/assets/monitoring.png)
 
-Automatic monitoring arms after all six active members have a bound device and automatic collection is enabled.
+The family anomaly monitor uses the expected member count in Settings and requires every active member to be bound. Budget rules use their own participant list.
 Clients send a heartbeat every minute and read official quotas during collection, at most once every five minutes
 for automatic requests. Nonzero cost gaps require at least six
 valid calibration samples before they can trigger a discrepancy alert.
@@ -77,7 +75,7 @@ Both screenshots contain synthetic demo data only.
 ### Join an existing family
 
 You need Windows 10/11 x64 and a one-time enrollment code from your administrator.
-Download the [Windows client](https://github.com/yatools/agy-family-monitor/releases/latest/download/AgyFamilyMonitor.exe), **double-click it and enter the enrollment code**. It configures current-user startup and begins background collection.
+Download the [Windows build from this fork](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml?query=branch%3Afeature%2Fconfigurable-family-budgets), then enter the family server URL and the enrollment code.
 
 Enter the code interactively. It expires after 15 minutes and can only be used once.
 DPAPI protects credentials for the current Windows user. Running the client requires no Node.js,
@@ -89,13 +87,13 @@ For your own server, replace the first command with:
 .\AgyFamilyMonitor.exe --enroll --server https://agent-monitor.example.com
 ```
 
-The maintainer's instance at [token.lupages.com](https://token.lupages.com) uses Access authentication
-and an active-member check, with no public registration. The downloadable client defaults to that instance; pass your own
-`--server` when self-hosting.
+A fresh installation prompts for your family server. After enrollment run `--install` and
+`--enable-budget`, then reopen Antigravity. Configure shares and monitor heartbeats in the
+family budget dashboard. See the [setup guide](docs/FAMILY-BUDGET.md).
 
 ### Enable real quota calibration
 
-Upgrade all six collectors to 0.4.0. Install and sign in to the official Antigravity CLI on at least
+Set the expected family size in monitoring settings. Install and sign in to the official Antigravity CLI on at least
 one computer, then check detection:
 
 ```powershell
@@ -115,7 +113,7 @@ Five-hour and weekly limits overlap and must not be added together. See the [mon
 Use Windows x64, Rust 1.98+ with a C/C++ build toolchain, Node.js 24 and npm 11.
 
 ```powershell
-git clone https://github.com/yatools/agy-family-monitor.git
+git clone --branch feature/configurable-family-budgets https://github.com/Ikamaru233/agy-family-monitor.git
 cd agy-family-monitor
 npm ci
 Copy-Item apps/worker/wrangler.example.jsonc apps/worker/wrangler.jsonc
@@ -181,7 +179,7 @@ credential sharing or quota resale.
 [Install / upgrade](docs/INSTALLATION.md) · [Deploy](docs/DEPLOYMENT.md) · [Monitoring / pricing](docs/MONITORING.md) ·
 [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Specification](SPEC.md)
 
-Open an [issue](https://github.com/yatools/agy-family-monitor/issues) or follow the
+Open an [issue](https://github.com/Ikamaru233/agy-family-monitor) or follow the
 [contributing guide](CONTRIBUTING.md) to submit a pull request. Use synthetic data in reports.
 For security concerns, see [SECURITY.md](SECURITY.md).
 

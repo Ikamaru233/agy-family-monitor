@@ -8,6 +8,8 @@ export type Member = {
 };
 export type Device = { id: string; member_id: string };
 export type Env = {
+  // The self-hosted listener authenticates dashboard users against its local login table.
+  authenticateDashboard?: (request: Request) => Promise<string | null>;
   DB: D1Database;
   ASSETS: Fetcher;
   ACCESS_TEAM_DOMAIN: string;

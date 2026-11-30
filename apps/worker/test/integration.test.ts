@@ -5,6 +5,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import { createApp } from '../src/index';
 import { accessEmail, hash } from '../src/auth';
+import { reconcileReservations } from '../src/budgets';
 import { evaluateAlerts } from '../src/alerts';
 import { midnight, periodStart } from '../src/time';
 import { priced } from '../src/pricing';
@@ -89,6 +90,7 @@ beforeAll(async () => {
     '0003_monitoring.sql',
     '0004_official_prices.sql',
     '0005_collection_control.sql',
+    '0006_family_budgets.sql',
   ]) {
     const sql = readFileSync(
       fileURLToPath(new NodeURL(`../migrations/${file}`, import.meta.url)),
@@ -119,6 +121,8 @@ afterAll(async () => {
 beforeEach(async () => {
   for (const table of [
     'collection_requests',
+    'budget_calls',
+    'budget_rules',
     'email_outbox',
     'monitor_alerts',
     'monitor_conditions',
@@ -155,6 +159,144 @@ beforeEach(async () => {
       .prepare('INSERT INTO members(id,email,display_name,role,created_at_ms) VALUES(?,?,?,?,?)')
       .bind(id, email(id), id, id === 'admin' ? 'admin' : 'member', Date.now())
       .run();
+});
+// Exercise cross-device admission, official resets and reconciliation on transactional D1.
+describe('family budget reservations', () => {
+  const baseRule = {
+    mode: 'equal',
+    allocation: [{ id: 'member', value: 1 }],
+    reserve_bp: 0,
+    warn_bp: 8000,
+    action: 'block',
+    capacity_micro: 10000,
+    hold_micro: 10000,
+  };
+  const save = (
+    bucket: string,
+    rule = baseRule,
+    when = 'now',
+    base_revision = 0,
+    actor = 'admin',
+  ) => dashboard('/budgets', 'PUT', { bucket, rule, when, base_revision }, actor);
+  const check = (token: string, key: string, session = 'a', family = 'gemini') =>
+    app.request(
+      '/api/v1/agent/budget/check',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          request_key: key.repeat(64),
+          session_key: session.repeat(64),
+          first_step: 1,
+          family,
+        }),
+      },
+      env,
+    );
+  async function snapshot(id: string, bucket: string, end: number, at = Date.now()) {
+    await db
+      .prepare('INSERT OR REPLACE INTO device_quota VALUES(?,?,?,?,?,?)')
+      .bind(id, bucket, 950000, end, at, at)
+      .run();
+  }
+  it('serializes two devices and repeats the original receipt even after the limit is reached', async () => {
+    const t1 = await device('one'),
+      t2 = await device('two'),
+      now = Date.now();
+    await snapshot('one', 'gemini-5h', now + 17000000);
+    expect((await save('gemini-5h')).status).toBe(200);
+    const result = await Promise.all([check(t1, '1'), check(t2, '2')]);
+    const decisions = await Promise.all(result.map((r) => r.json() as Promise<{ allow: boolean }>));
+    expect(decisions.filter((x) => x.allow)).toHaveLength(1);
+    const [token, key] = decisions[0].allow ? [t1, '1'] : [t2, '2'];
+    expect(await (await check(token, key)).json()).toMatchObject({ allow: true, warning: true });
+    expect((await check(token, key, 'b')).status).toBe(409);
+    expect(await db.prepare('SELECT count(*) FROM budget_calls').first('count(*)')).toBe(1);
+    // Concurrent HTTP requests can reach the database in reverse timestamp order.
+    await db.prepare('UPDATE budget_calls SET created_ms=?').bind(Date.now() + 1000).run();
+    expect(await (await check(t1, '3')).json()).toMatchObject({ allow: false });
+    expect((await save('gemini-5h', baseRule, 'now', 0, 'member')).status).toBe(403);
+    expect((await save('gemini-5h')).status).toBe(409);
+    expect((await dashboard('/budgets', 'GET', undefined, 'member')).status).toBe(200);
+  });
+  it('resets the short window independently, retains weekly holds, and preserves usage after immediate edits', async () => {
+    const t = await device(),
+      now = Date.now(),
+      short = 18000000,
+      week = 604800000;
+    await snapshot('d1', 'gemini-5h', now + short - 60000);
+    await snapshot('d1', 'gemini-weekly', now + week - 60000);
+    await save('gemini-5h');
+    await save('gemini-weekly');
+    expect(await (await check(t, '1')).json()).toMatchObject({ allow: true });
+    await db
+      .prepare('UPDATE budget_calls SET created_ms=?')
+      .bind(now - 30000)
+      .run();
+    await snapshot('d1', 'gemini-5h', now + short - 1000);
+    expect(await (await check(t, '2')).json()).toMatchObject({ allow: false });
+    const before = (await (await dashboard('/budgets')).json()) as {
+      rows: { bucket: string; member_id: string; held: number }[];
+      revisions: { bucket: string; revision: number }[];
+    };
+    expect(
+      before.rows.find((r) => r.member_id === 'member' && r.bucket === 'gemini-5h')?.held,
+    ).toBe(0);
+    expect(
+      before.rows.find((r) => r.member_id === 'member' && r.bucket === 'gemini-weekly')?.held,
+    ).toBe(10000);
+    const rev = before.revisions.find((r) => r.bucket === 'gemini-weekly')!.revision;
+    expect(
+      (await save('gemini-weekly', { ...baseRule, capacity_micro: 20000 }, 'now', rev)).status,
+    ).toBe(200);
+    expect(await (await check(t, '2')).json()).toMatchObject({ allow: true });
+    expect(await (await check(t, '3')).json()).toMatchObject({ allow: false });
+  });
+  it('requires a live official reset for scheduling and uses priced evidence before releasing a hold', async () => {
+    const t = await device(),
+      now = Date.now();
+    expect((await save('gemini-5h', baseRule, 'reset')).status).toBe(422);
+    await snapshot('d1', 'gemini-5h', now + 3600000);
+    const tooMuch = {
+      ...baseRule,
+      mode: 'percent',
+      reserve_bp: 500,
+      allocation: [{ id: 'member', value: 9800 }],
+    };
+    expect((await save('gemini-5h', tooMuch)).status).toBe(400);
+    expect((await save('gemini-5h')).status).toBe(200);
+    await check(t, '4', 'f');
+    const finish = await app.request(
+      '/api/v1/agent/budget/finish',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request_key: '4'.repeat(64) }),
+      },
+      env,
+    );
+    expect(finish.status).toBe(200);
+    const sync = () => reconcileReservations(db, 'd1');
+    await sync();
+    expect(await db.prepare('SELECT settled FROM budget_calls').first('settled')).toBe(0);
+    const event1 = event('b', 100, 'gemini-test');
+    expect((await upload(t, [event1])).status).toBe(200);
+    await sync();
+    expect(await db.prepare('SELECT settled FROM budget_calls').first('settled')).toBe(0);
+    await db.prepare("UPDATE usage_events SET pricing_status='priced',cost_micro_usd=2250").run();
+    await sync();
+    expect(await db.prepare('SELECT settled FROM budget_calls').first('settled')).toBe(1);
+    const rev = await db.prepare('SELECT revision FROM budget_rules').first<number>('revision');
+    expect((await save('gemini-5h', { ...baseRule, action: 'warn' }, 'reset', rev!)).status).toBe(
+      200,
+    );
+    expect(await (await check(t, '5')).json()).toMatchObject({ allow: false });
+    await db
+      .prepare('UPDATE budget_rules SET starts_ms=? WHERE revision>?')
+      .bind(Date.now() - 5, rev!)
+      .run();
+    expect(await (await check(t, '5')).json()).toMatchObject({ allow: true, warning: true });
+  });
 });
 describe('device lifecycle and authorization', () => {
   it('consumes an enrollment code exactly once under concurrent requests', async () => {
@@ -1478,4 +1620,3 @@ it('clears pricing_incomplete alerts after repricing, resolves o3 backfill, and 
     )?.status,
   ).toBe('cancelled');
 });
-

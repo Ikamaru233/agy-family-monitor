@@ -264,8 +264,7 @@ async function copy() {
       </div>
       <a
         class="button primary"
-        :href="demo ? undefined : '/downloads/AgyFamilyMonitor.exe'"
-        :download="!demo"
+        :href="demo ? undefined : '/api/client-download'"
         @click="demo && emit('notice', '当前是演示模式；请登录实际站点下载客户端')"
         >下载客户端 ↓</a
       >

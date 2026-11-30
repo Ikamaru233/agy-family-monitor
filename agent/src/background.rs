@@ -147,6 +147,8 @@ pub async fn run(
     // File changes do not bypass the administrator's interval. Polling reparses changed snapshots.
     let mut work = tokio::time::interval(Duration::from_secs(15));
     let mut heartbeats = tokio::time::interval(Duration::from_secs(60));
+    let mut heartbeat_seconds = 60;
+    let mut reports_hooks = false;
     let mut alerts = tokio::time::interval(Duration::from_secs(60));
     for timer in [&mut work, &mut heartbeats, &mut alerts] {
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -187,10 +189,21 @@ pub async fn run(
                 if !auth_blocked {
                     let now=now_ms();
                     tracker.health.collection_enabled=Some(control.policy.enabled);
+                    // Older servers reject unknown collector fields. Negotiate support in the receipt.
+                    tracker.health.hook_state=reports_hooks.then(||crate::budget::status(&discovery.home,data_dir));
                     tracker.health.collection_interval_seconds=Some(control.policy.interval_seconds);
                     quota_reading.samples.retain(|q|q.observed_at_ms>=now-900000&&q.reset_at_ms>now);
                     match api.heartbeat(credentials,queue.pending_count()?,config.notifications_enabled,&tracker.health,&quota_reading,control.ack.as_ref()).await {
                         Ok(response)=>{
+                            if let Some(seconds)=response.heartbeat_seconds.filter(|s|(15..=300).contains(s)){
+                                reports_hooks=true;
+                                if seconds!=heartbeat_seconds {
+                                    heartbeat_seconds=seconds;
+                                    let period=Duration::from_secs(seconds);
+                                    heartbeats=tokio::time::interval_at(tokio::time::Instant::now()+period,period);
+                                    heartbeats.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                                }
+                            }
                             if let Err(message)=control.accept(response,&queue){log(data_dir,message);}
                             if control.due(now){work.reset_immediately();}
                         }

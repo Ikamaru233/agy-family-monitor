@@ -1,0 +1,16 @@
+# Send only source and distributable files to the image builder.
+.git
+.local
+.upstream
+data
+target
+**/node_modules
+**/dist
+**/.wrangler
+**/*.db*
+**/.env*
+**/.dev.vars*
+**/wrangler.jsonc
+**/*.key
+**/*.pem
+artifacts

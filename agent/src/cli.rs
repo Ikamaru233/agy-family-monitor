@@ -14,6 +14,7 @@ pub const HELP: &str = "Agy Family Monitor · Windows 客户端
   AgyFamilyMonitor.exe --status
   AgyFamilyMonitor.exe --check-quota
   AgyFamilyMonitor.exe --enroll
+  AgyFamilyMonitor.exe --enable-budget | --disable-budget
   AgyFamilyMonitor.exe --install
   AgyFamilyMonitor.exe --uninstall
   AgyFamilyMonitor.exe --background
@@ -25,7 +26,7 @@ pub const HELP: &str = "Agy Family Monitor · Windows 客户端
   --home <目录>                 显式主目录，用于隔离测试
   --json                        输出元数据汇总 JSON
   --data-dir <目录>             客户端数据目录，默认 LocalAppData/AgyFamilyMonitor
-  --server <HTTPS域名>          绑定时指定服务器，默认 https://agent-token.lupages.com
+  --server <HTTPS域名>          首次绑定时指定车主自己的 HTTPS 服务
   --help                        显示本说明
   --licenses                    显示内嵌项目及上游 MIT 许可证
 
@@ -40,6 +41,11 @@ pub enum Action {
     Licenses,
     Status,
     CheckQuota,
+    // Official hook entry points and explicit, reversible per-user configuration.
+    BudgetCheck,
+    BudgetFinish,
+    EnableBudget,
+    DisableBudget,
     RunOnce,
     Reconcile,
     Enroll,
@@ -82,6 +88,10 @@ impl Options {
                 "--licenses" => Some(Action::Licenses),
                 "--status" => Some(Action::Status),
                 "--check-quota" => Some(Action::CheckQuota),
+                "--budget-check" => Some(Action::BudgetCheck),
+                "--budget-finish" => Some(Action::BudgetFinish),
+                "--enable-budget" => Some(Action::EnableBudget),
+                "--disable-budget" => Some(Action::DisableBudget),
                 "--run-once" => Some(Action::RunOnce),
                 "--reconcile" => Some(Action::Reconcile),
                 "--enroll" => Some(Action::Enroll),

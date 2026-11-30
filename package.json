@@ -1,6 +1,6 @@
 {
   "name": "agy-family-monitor",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -11,6 +11,10 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "build:vps": "esbuild apps/worker/vps/main.mjs --bundle --platform=node --format=esm --packages=external --outfile=apps/worker/dist/vps.mjs",
+    "start:vps": "node apps/worker/dist/vps.mjs",
+    "test:vps": "npm run build:vps && node --test scripts/test-vps.mjs",
+    "build:demo": "npm run build -w @agy/web && node scripts/build-budget-demo.mjs",
     "dev": "npm run dev -w @agy/worker",
     "dev:web": "npm run dev -w @agy/web",
     "build": "npm run build -w @agy/web && npm run build -w @agy/worker",

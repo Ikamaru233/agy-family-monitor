@@ -5,6 +5,7 @@ import { ZodError } from 'zod';
 import type { JWTVerifyGetKey } from 'jose';
 import { accessEmail } from './auth';
 import { agent } from './agent';
+import { budgetDashboard } from './budgets';
 import { dashboard } from './dashboard';
 import { evaluateAlerts } from './alerts';
 import { evaluateMonitor } from './monitor';
@@ -28,16 +29,45 @@ export function createApp(resolver?: JWTVerifyGetKey) {
     if (!c.env?.DB) return c.json({ error: 'database_not_configured' }, 503);
     await next();
   });
+  // A source-only deployment can direct members to the matching fork build artifact.
+  app.get('/api/client-download', async (c) => {
+    const asset = await c.env.ASSETS.fetch(
+      new Request(new URL('/downloads/AgyFamilyMonitor.exe', c.req.url)),
+    );
+    if (asset.ok && !asset.headers.get('content-type')?.includes('text/html')) {
+      const headers = new Headers(asset.headers);
+      headers.set('Content-Disposition', 'attachment; filename="AgyFamilyMonitor.exe"');
+      return new Response(asset.body, { headers });
+    }
+    return c.redirect(
+      'https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml?query=branch%3Afeature%2Fconfigurable-family-budgets',
+    );
+  });
+  app.get('/api/dashboard-login', async (c) => {
+    if (!c.env.authenticateDashboard) return c.redirect('/cdn-cgi/access/login');
+    if (await c.env.authenticateDashboard(c.req.raw)) return c.redirect('/');
+    c.header('WWW-Authenticate', 'Basic realm="Family quota", charset="UTF-8"');
+    return c.text('请使用车主提供的邮箱及网页密码登录。', 401);
+  });
   app.use('/api/v1/dashboard/*', async (c, next) => {
-    if (!c.env.ACCESS_TEAM_DOMAIN || !c.env.ACCESS_AUD)
-      return c.json({ error: 'access_not_configured' }, 503);
-    const token = c.req.header('Cf-Access-Jwt-Assertion');
-    if (!token) return c.json({ error: 'access_unauthorized' }, 401);
     let email: string;
-    try {
-      email = await accessEmail(token, c.env, resolver);
-    } catch {
-      return c.json({ error: 'access_unauthorized' }, 401);
+    if (c.env.authenticateDashboard) {
+      const identity = await c.env.authenticateDashboard(c.req.raw);
+      if (!identity) {
+        c.header('WWW-Authenticate', 'Basic realm="Family quota", charset="UTF-8"');
+        return c.json({ error: 'login_required' }, 401);
+      }
+      email = identity;
+    } else {
+      if (!c.env.ACCESS_TEAM_DOMAIN || !c.env.ACCESS_AUD)
+        return c.json({ error: 'access_not_configured' }, 503);
+      const token = c.req.header('Cf-Access-Jwt-Assertion');
+      if (!token) return c.json({ error: 'access_unauthorized' }, 401);
+      try {
+        email = await accessEmail(token, c.env, resolver);
+      } catch {
+        return c.json({ error: 'access_unauthorized' }, 401);
+      }
     }
     const member = await c.env.DB.prepare(
       "SELECT id,email,display_name,role,status,notifications_enabled FROM members WHERE email=? COLLATE NOCASE AND status='active'",
@@ -56,6 +86,7 @@ export function createApp(resolver?: JWTVerifyGetKey) {
         '/alerts',
         '/rules',
         '/monitor/overview',
+        '/budgets',
       ]);
       const path = new URL(c.req.url).pathname.slice('/api/v1/dashboard'.length);
       const allowedRead = ['GET', 'HEAD'].includes(c.req.method) && viewPaths.has(path);
@@ -77,6 +108,7 @@ export function createApp(resolver?: JWTVerifyGetKey) {
     await next();
   });
   app.route('/api/v1/agent', agent);
+  app.route('/api/v1/dashboard/budgets', budgetDashboard);
   app.route('/api/v1/dashboard', dashboard);
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
   app.notFound((c) => c.env.ASSETS.fetch(c.req.raw));

@@ -6,6 +6,7 @@ import { priced } from './pricing';
 import { evaluateAlerts } from './alerts';
 import { bucketIds } from './monitor-config';
 import { collectionConfig } from './collection';
+import { budgetAgent, budgetPresence, reconcileReservations } from './budgets';
 import type { AppEnv, Price } from './types';
 
 export const agent = new Hono<AppEnv>();
@@ -61,6 +62,8 @@ agent.use('*', async (c, next) => {
   c.set('device', device);
   await next();
 });
+// Reuse enrollment and revocation for every decision and hook status report.
+agent.route('/budget', budgetAgent);
 agent.post('/heartbeat', async (c) => {
   const body = z
     .strictObject({
@@ -75,6 +78,7 @@ agent.post('/heartbeat', async (c) => {
           native_errors: z.int().nonnegative(),
           malformed_lines: z.int().nonnegative(),
           collection_enabled: z.boolean().optional(),
+          hook_state: z.enum(['configured', 'disabled', 'missing', 'unknown']).optional(),
           collection_interval_seconds: z.int().min(60).max(3600).optional(),
         })
         .optional(),
@@ -137,6 +141,19 @@ agent.post('/heartbeat', async (c) => {
       ),
     );
   await c.env.DB.batch(statements);
+  if (body.collector?.hook_state) {
+    await c.env.DB.prepare('UPDATE devices SET hook_state=?,hook_report_ms=? WHERE id=?')
+      .bind(body.collector.hook_state, now, c.get('device').id)
+      .run();
+  }
+  if (
+    body.collector &&
+    !body.pending_events &&
+    !body.collector.read_errors &&
+    !body.collector.native_errors
+  ) {
+    await reconcileReservations(c.env.DB, c.get('device').id);
+  }
   if (body.collection_ack)
     await c.env.DB.prepare(
       "UPDATE collection_requests SET status=?,acknowledged_at_ms=? WHERE id=? AND device_id=? AND status='pending' AND expires_at_ms>?",
@@ -161,6 +178,7 @@ agent.post('/heartbeat', async (c) => {
     .first();
   return c.json({
     success: true,
+    heartbeat_seconds: (await budgetPresence(c.env.DB)).heartbeat_seconds,
     collection: await collectionConfig(c.env.DB),
     collection_request: request,
   });

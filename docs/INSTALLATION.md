@@ -1,6 +1,6 @@
-# Windows 客户端安装与使用（0.4.0）
+# Windows 客户端安装与使用（0.5.0）
 
-支持 Windows 10/11 x64，只需 AgyFamilyMonitor.exe。网站：<https://token.lupages.com>。
+支持 Windows 10/11 x64。请使用车主自己的 HTTPS 网站及本 fork 的客户端。额度钩子还需要 PowerShell 7。见[家庭额度与部署](FAMILY-BUDGET.md)。
 两台 Windows 和连续 72 小时实机验收仍待完成。
 
 ## 首次绑定
@@ -14,12 +14,12 @@
 成员在网站可查看全组数据、只读查看预警规则、下载客户端、独立标记预警已读并开关个人通知；采集开关、频率、成员、设备、价格、邮件与规则编辑仅管理员可见。
 网站还需符合部署方的 Access 登录策略。权限和采集控制见 [MEMBERS.md](MEMBERS.md)。
 
-默认连接 https://agent-token.lupages.com。自行部署可使用：
+首次绑定需要车主自建服务的 HTTPS 地址。
 
 ```powershell
 .\AgyFamilyMonitor.exe --enroll --server https://agent-monitor.example.com
 .\AgyFamilyMonitor.exe --install
-.\AgyFamilyMonitor.exe --background
+.\AgyFamilyMonitor.exe --enable-budget
 ```
 
 凭据使用当前 Windows 用户的 DPAPI 加密。程序当前未做商业代码签名；保留随附许可与第三方说明。

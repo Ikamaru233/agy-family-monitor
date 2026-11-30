@@ -14,6 +14,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/AgyFamilyMonitor.exe') -Destination $taskOutput
     Copy-Item -LiteralPath 'THIRD_PARTY_NOTICES.md','LICENSE','licenses/CC-Switch-MIT.txt' -Destination $taskOutput
     Copy-Item -LiteralPath 'docs/INSTALLATION.md' -Destination $taskOutput
+    # Include the fork's enrollment, budget and hook setup beside the executable.
+    Copy-Item -LiteralPath 'docs/FAMILY-BUDGET.md' -Destination $taskOutput
     Copy-Item -LiteralPath 'docs/MONITORING.md' -Destination $taskOutput
     Copy-Item -LiteralPath 'docs/MEMBERS.md' -Destination $taskOutput
 } finally { Pop-Location }

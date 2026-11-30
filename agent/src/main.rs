@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod background;
+mod budget;
 mod cli;
 mod collection;
 mod config;
@@ -67,6 +68,16 @@ async fn uninstall_client(data_dir: &std::path::Path) -> Result<bool, &'static s
         None => windows::Instance::acquire(data_dir)?,
     };
     windows::autostart::remove()?;
+    // Disable this device's hook before removing its executable and protected credential.
+    let saved = config::Config::load(data_dir)?;
+    let home = saved.discovery_home.or_else(|| {
+        agy_usage_core::discovery::DiscoveryConfig::for_current_user()
+            .ok()
+            .map(|c| c.home)
+    });
+    if let Some(home) = home.filter(|p| budget::status(p, data_dir) == "configured") {
+        budget::configure(&home, data_dir, false)?;
+    }
     for name in [
         "config.json",
         "config.json.new",
@@ -74,6 +85,7 @@ async fn uninstall_client(data_dir: &std::path::Path) -> Result<bool, &'static s
         "data.db-shm",
         "data.db-wal",
         "agent.marker",
+        "budget-warning",
     ] {
         match std::fs::remove_file(data_dir.join(name)) {
             Ok(()) => {}
@@ -105,8 +117,24 @@ async fn run() -> Result<bool, &'static str> {
         .data_dir
         .clone()
         .unwrap_or(config::default_data_dir()?);
+    // Always produce the native hook contract, including when local credentials are unreadable.
+    if matches!(options.action, Action::BudgetCheck | Action::BudgetFinish) {
+        return Ok(budget::invoke(&data_dir, options.action == Action::BudgetCheck).await);
+    }
     let mut local = config::Config::load(&data_dir)?;
     match options.action {
+        Action::BudgetCheck | Action::BudgetFinish => unreachable!(),
+        Action::EnableBudget | Action::DisableBudget => {
+            if options.action == Action::EnableBudget && local.credentials()?.is_none() {
+                return Err("请先使用 --enroll --server 绑定车主的服务。");
+            }
+            let mut discovery = options.discovery()?;
+            local.apply(&mut discovery, options.has_explicit_home());
+            let home = discovery.home;
+            budget::configure(&home, &data_dir, options.action == Action::EnableBudget)?;
+            println!("家庭预算钩子配置已更新，重新打开 Antigravity 会话后生效。");
+            Ok(true)
+        }
         Action::Help => {
             println!("{}", cli::HELP);
             Ok(true)
@@ -212,6 +240,15 @@ async fn run() -> Result<bool, &'static str> {
             }
             if let Some(server) = &options.server {
                 local.api_base_url = server.clone();
+            }
+            if local.api_base_url.is_empty() {
+                print!("车主提供的 HTTPS 服务地址: ");
+                std::io::stdout().flush().map_err(|_| "无法显示输入提示")?;
+                let mut server = String::new();
+                std::io::stdin()
+                    .read_line(&mut server)
+                    .map_err(|_| "无法读取服务地址")?;
+                local.api_base_url = server.trim().to_owned();
             }
             let api = uploader::Api::new(&local.api_base_url)?;
             // Verify credential protection before consuming a one-time enrollment code.

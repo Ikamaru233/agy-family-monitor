@@ -12,29 +12,28 @@ Windows 本地采集 · 家庭组共享仪表盘 · 额度校准 · 异常邮件
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-6e8a60?style=flat-square)](LICENSE)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-52734d?style=flat-square)](docs/INSTALLATION.md)
-[![Version](https://img.shields.io/badge/version-0.4.0-8a9c70?style=flat-square)](CHANGELOG.md)
-[![Checks](https://github.com/yatools/agy-family-monitor/actions/workflows/checks.yml/badge.svg?branch=main&event=push)](https://github.com/yatools/agy-family-monitor/actions/workflows/checks.yml)
+[![Version](https://img.shields.io/badge/version-0.5.0-8a9c70?style=flat-square)](CHANGELOG.md)
+[![Checks](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml/badge.svg?branch=feature%2Fconfigurable-family-budgets&event=push)](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml)
 
-[下载客户端](https://github.com/yatools/agy-family-monitor/releases/latest/download/AgyFamilyMonitor.exe) · [快速开始](#快速开始) · [自行部署](docs/DEPLOYMENT.md) · [监控说明](docs/MONITORING.md) · [参与贡献](CONTRIBUTING.md)
+[家庭额度配置与 VPS 部署](docs/FAMILY-BUDGET.md) · [Windows 构建产物](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml?query=branch%3Afeature%2Fconfigurable-family-budgets) · [监控说明](docs/MONITORING.md) · [上游项目](https://github.com/yatools/agy-family-monitor)
 
 </div>
 
 ---
 
 Antigravity 的记录留在各自电脑上，家庭组却需要一份共同的用量视图。
-Agy Family Monitor 只读取本地用量元数据，将六人的 Token 与 API 等效费用合计，
-再与**同一个共享额度池**对账。对话、提示词、Google 凭据和原始会话标识留在本机。
+Agy Family Monitor 汇总 1–6 名成员的 Token 与 API 等效费用，结合设备的官方额度快照核对变化。车主可逐周期设定成员份额，在模型调用前提醒或拦截。对话、提示词、Google 凭据和原始会话标识留在本机。
 
 ![家庭总览：全部为合成演示数据](docs/assets/dashboard.png)
 
-<p align="center"><sub>六页仪表盘 · 截图仅含合成演示数据 · 桌面与手机布局</sub></p>
+<p align="center"><sub>家庭总览 · 合成演示数据</sub></p>
 
 ## 能做什么
 
 |     | 功能                 | 具体行为                                                            |
 | --- | -------------------- | ------------------------------------------------------------------- |
 | 🧮  | 四类 Token，分别统计 | Input、Output、Cache Read、Cache Write；reasoning 不重复累加        |
-| 👥  | 六人共享查看         | 管理员加五名成员，各电脑独立采集，全组可看统计与在线状态            |
+| 👥  | 成员可配置           | 管理员可选择 1–6 名参与者，按人数、权重或指定百分比分配预算          |
 | 📊  | 一套额度，四档校准   | Gemini / Claude·第三方，各自 5 小时与周限；相同官方读数只计一次     |
 | 🔔  | 持续异常才提醒       | 在线但全组无新用量、官方额度下降与日志缺口，支持补传宽限和邮件重试  |
 | 🏷️  | 可追溯的价格         | Argon、Opus 5.5、Sonnet 5.5、Flash 3.8 等；保留来源、版本与生效时间 |
@@ -52,7 +51,7 @@ Step 修正和备份恢复。未知价格保留为“待计价”，不会当成
 
 ![共享额度监控：合成演示数据](docs/assets/monitoring.png)
 
-六名活动成员均绑定且启用自动采集后才启用自动监控。每分钟心跳，官方额度随采集读取（自动查询至少间隔五分钟）；
+全组异常监控使用设置中的预期人数，并要求活动成员均已绑定。预算面板使用各周期配置的参与成员。默认每分钟心跳，官方额度随采集读取（自动查询至少间隔五分钟）；
 积累至少六个有效样本后，再判断非零用量的金额缺口。
 
 </details>
@@ -73,7 +72,7 @@ Step 修正和备份恢复。未知价格保留为“待计价”，不会当成
 ### 加入已有家庭组
 
 需要 Windows 10/11 x64，以及管理员在网站生成的一次性绑定码。
-下载 [Windows 客户端](https://github.com/yatools/agy-family-monitor/releases/latest/download/AgyFamilyMonitor.exe)，**双击打开并输入绑定码**，即可设置登录启动并开始后台采集。
+从本分支的 [Windows 构建产物](https://github.com/Ikamaru233/agy-family-monitor/actions/workflows/checks.yml?query=branch%3Afeature%2Fconfigurable-family-budgets) 下载程序。双击后输入车主的 HTTPS 地址和绑定码，即可启动采集。
 
 交互输入绑定码；15 分钟有效、只能使用一次。凭据由当前 Windows 用户的 DPAPI 保护。
 客户端运行无需安装 Node.js、Python、Docker 或 CC Switch。
@@ -84,12 +83,12 @@ Step 修正和备份恢复。未知价格保留为“待计价”，不会当成
 .\AgyFamilyMonitor.exe --enroll --server https://agent-monitor.example.com
 ```
 
-维护者实例：[token.lupages.com](https://token.lupages.com)，通过 Access 验证身份，再由服务器校验活动成员，不开放公共注册。
-默认客户端连接该实例；自行部署时请显式指定自己的 `--server`。
+本分支首次绑定会询问车主的 HTTPS 地址。设备绑定后运行 `--install` 和 `--enable-budget`，重启 Antigravity 会话。
+可配置成员人数、权重和百分比，查看 5 小时与周额度、设备心跳及钩子状态。操作步骤见[家庭额度指南](docs/FAMILY-BUDGET.md)。
 
 ### 启用真实额度校准
 
-六人全部使用 0.4.0 客户端，至少一台电脑安装并登录官方 Antigravity CLI：
+在监控设置中把预期人数调到实际家庭人数。至少一台已绑定的电脑安装并登录官方 Antigravity CLI，然后检查额度采样。
 
 ```powershell
 .\AgyFamilyMonitor.exe --check-quota
@@ -105,7 +104,7 @@ Step 修正和备份恢复。未知价格保留为“待计价”，不会当成
 开发环境：Windows x64、Rust 1.98+ 及 C/C++ 编译工具链、Node.js 24、npm 11。
 
 ```powershell
-git clone https://github.com/yatools/agy-family-monitor.git
+git clone --branch feature/configurable-family-budgets https://github.com/Ikamaru233/agy-family-monitor.git
 cd agy-family-monitor
 npm ci
 Copy-Item apps/worker/wrangler.example.jsonc apps/worker/wrangler.jsonc
@@ -166,7 +165,7 @@ API 等效费用是估算，不是官方账单。在线仅代表客户端连接�
 [安装与升级](docs/INSTALLATION.md) · [部署运维](docs/DEPLOYMENT.md) · [监控与价格](docs/MONITORING.md) ·
 [API](docs/API.md) · [架构](docs/ARCHITECTURE.md) · [隐私](docs/PRIVACY.md) · [原始规格](SPEC.md)
 
-欢迎通过 [Issues](https://github.com/yatools/agy-family-monitor/issues) 提交问题，或按 [贡献指南](CONTRIBUTING.md) 发起 PR。
+欢迎通过 [Issues](https://github.com/Ikamaru233/agy-family-monitor) 提交问题，或按 [贡献指南](CONTRIBUTING.md) 发起 PR。
 问题报告请使用合成数据；安全问题见 [SECURITY.md](SECURITY.md)。
 
 ## 许可与致谢

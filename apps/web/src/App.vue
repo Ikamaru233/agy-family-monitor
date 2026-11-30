@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import Icon from './components/Icon.vue';
 import Chart from './components/Chart.vue';
 import Settings from './pages/Settings.vue';
+import BudgetPanel from './pages/BudgetPanel.vue';
 import { load, request, ApiError } from './api/client';
 import { snapshot, total, demoRules } from './api/demo';
 import type { Filters, Snapshot, Rule, AdminSnapshot } from './api/types';
@@ -12,6 +13,7 @@ import './style.css';
 const tabs = [
   { id: 'overview', name: '家庭总览', icon: 'overview' },
   { id: 'members', name: '家庭成员', icon: 'members' },
+  { id: 'budgets', name: '额度分配', icon: 'shield' },
   { id: 'usage', name: '使用记录', icon: 'usage' },
   { id: 'models', name: '模型分析', icon: 'models' },
   { id: 'alerts', name: '预警中心', icon: 'alerts' },
@@ -20,6 +22,7 @@ const tabs = [
 const descriptions: Record<string, string> = {
   overview: '在同一个地方，看见全家每一份使用。',
   members: '每个人的使用情况，都有清晰的记录。',
+  budgets: '按模型和重置周期分配份额，查看每位成员的已用和预留额度。',
   usage: '按时间、成员与模型，查看真实的 Token 明细。',
   models: '了解模型分布与 API 等效费用。',
   alerts: '用绝对用量和成本阈值，保持适度使用。',
@@ -614,7 +617,7 @@ onBeforeUnmount(() => {
             }}
           </p>
           <div class="form-row">
-            <a v-if="unauthorized" class="button primary" href="/cdn-cgi/access/login"
+            <a v-if="unauthorized" class="button primary" href="/api/dashboard-login"
               >登录家庭空间</a
             ><button class="button" @click="refresh">重试连接</button
             ><button class="button primary" v-if="!demo" @click="enableDemo">查看演示</button>
@@ -622,6 +625,13 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="!data" class="loading-state" role="status">正在读取家庭用量…</div>
         <template v-else>
+          <!-- The budget view reads current windows independently of reporting date filters. -->
+          <BudgetPanel
+            v-if="route === 'budgets'"
+            :demo="demo"
+            :members="data.members"
+            :admin="data.me.role === 'admin'"
+          />
           <template v-if="route === 'overview'">
             <div class="stat-grid">
               <article class="stat-card featured">
@@ -848,7 +858,7 @@ onBeforeUnmount(() => {
               <span>{{ activeMemberCount }} 位活跃成员 <span class="muted">/ 全组共享查看</span></span
               ><button class="text-button" v-if="data.me.role === 'admin'" @click="go('settings')">
                 管理成员 <Icon name="arrow" :size="14" /></button
-              ><a v-else class="text-button" href="/downloads/AgyFamilyMonitor.exe" download>
+              ><a v-else class="text-button" href="/api/client-download">
                 下载 Windows 客户端 <Icon name="arrow" :size="14" />
               </a>
             </div>
@@ -1094,9 +1104,7 @@ onBeforeUnmount(() => {
                   <h2>客户端与通知偏好</h2>
                   <p>下载本机采集客户端，或管理你自己的预警提醒开关</p>
                 </div>
-                <a class="button primary" href="/downloads/AgyFamilyMonitor.exe" download>
-                  下载客户端 (.exe)
-                </a>
+                <a class="button primary" href="/api/client-download"> 下载客户端 (.exe) </a>
               </div>
               <label class="switch-row"
                 ><div>

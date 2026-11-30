@@ -51,7 +51,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            api_base_url: "https://agent-token.lupages.com".to_string(),
+            // A fresh fork installation must obtain its service address from its own operator.
+            api_base_url: String::new(),
             protected_credentials: None,
             extra_roots: vec![],
             cc_switch_dir: None,

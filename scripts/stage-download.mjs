@@ -15,6 +15,7 @@ if (existsSync(exe)) {
     ['licenses/CC-Switch-MIT.txt', 'CC-Switch-MIT.txt'],
     ['THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'],
     ['docs/INSTALLATION.md', 'INSTALLATION.md'],
+    ['docs/FAMILY-BUDGET.md', 'FAMILY-BUDGET.md'],
     ['docs/MONITORING.md', 'MONITORING.md'],
     ['docs/MEMBERS.md', 'MEMBERS.md'],
   ])
